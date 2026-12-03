@@ -5,3 +5,4 @@ bin/
 *.sqlite
 *.log
 
+web-proxy/
