@@ -1,0 +1,6 @@
+#!/data/data/com.termux/files/usr/bin/sh
+if [ -x /data/data/com.termux/files/usr/bin/termux-wake-lock ]; then
+    /data/data/com.termux/files/usr/bin/termux-wake-lock 2>/dev/null
+fi
+sleep 5
+exec /data/data/com.termux/files/home/nychie/bin/start.sh
