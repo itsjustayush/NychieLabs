@@ -277,6 +277,7 @@ func chessCreateHandler(w http.ResponseWriter, r *http.Request) {
 		Mode       string `json:"mode"`
 		FEN        string `json:"fen"`
 		MoveTimeMs int    `json:"movetime_ms"`
+		ForceNew   bool   `json:"force_new"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&req)
 
@@ -306,7 +307,7 @@ func chessCreateHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if mode == "ai_vs_ai" {
-		sess, err := selfPlayGlobal.Start(req.MoveTimeMs, 0.65)
+		sess, err := selfPlayGlobal.Start(req.MoveTimeMs, 0.45, req.ForceNew)
 		if err != nil {
 			writeJSONError(w, http.StatusBadRequest, err.Error())
 			return
