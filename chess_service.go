@@ -305,6 +305,20 @@ func chessCreateHandler(w http.ResponseWriter, r *http.Request) {
 		moveTime = 4000
 	}
 
+	if mode == "ai_vs_ai" {
+		sess, err := selfPlayGlobal.Start(req.MoveTimeMs, 0.65)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		recordEvent("CHESS", "INFO", "game_created", extractClientIP(r), sess.ID, mode, "")
+		w.WriteHeader(http.StatusCreated)
+		_ = json.NewEncoder(w).Encode(sess)
+		return
+	} else {
+		selfPlayGlobal.Stop()
+	}
+
 	var board *chess.Board
 	var err error
 	if strings.TrimSpace(req.FEN) != "" {
@@ -955,11 +969,12 @@ const nyrookWebHTML = `<!doctype html>
   <div class="row" style="margin:0;">
     <input id="tok" type="password" placeholder="Bearer token" style="width:170px" />
     <select id="mode">
+      <option value="ai_vs_ai">AI vs AI (Self-Play RL)</option>
       <option value="human_vs_nychiechess">H vs NychieChess</option>
       <option value="human_vs_stockfish">H vs Stockfish</option>
       <option value="human_vs_human">H vs Human</option>
     </select>
-    <button onclick="newGame()">New Game</button>
+    <button onclick="newGame()">Start / New</button>
   </div>
 </div>
 <div class="wrap">
@@ -980,10 +995,29 @@ const nyrookWebHTML = `<!doctype html>
 </div>
 <script>
 const GLYPHS = {P:'♙',N:'♘',B:'♗',R:'♖',Q:'♕',K:'♔',p:'♟',n:'♞',b:'♝',r:'♜',q:'♛',k:'♚'};
-let game = null, sel = null, flip = false;
+let game = null, sel = null, flip = false, rlTimer = null;
 const tokEl = document.getElementById('tok');
 tokEl.value = localStorage.getItem('nychie_token') || '';
 tokEl.addEventListener('change', () => localStorage.setItem('nychie_token', tokEl.value.trim()));
+
+async function pollSelfPlay() {
+  if (!game || game.mode !== 'ai_vs_ai') return;
+  try {
+    const st = await api('/api/chess/selfplay/status');
+    if (st.game) { game = st.game; render(); }
+    document.getElementById('eval').textContent =
+      'RL Games: ' + st.games_played + ' (W:' + st.white_wins + ' D:' + st.draws + ' L:' + st.black_wins + ')' +
+      ' | Loss: ' + (st.last_loss || 0).toFixed(2) + ' | v' + st.checkpoint_version +
+      (st.paused_reason ? (' | ' + st.paused_reason) : '');
+  } catch (_) {}
+}
+
+function syncSelfPlayTimer() {
+  if (rlTimer) { clearInterval(rlTimer); rlTimer = null; }
+  if (game && game.mode === 'ai_vs_ai') {
+    rlTimer = setInterval(pollSelfPlay, 1200);
+  }
+}
 
 async function api(path, method='GET', body=null) {
   const tok = tokEl.value.trim();
@@ -1060,8 +1094,9 @@ async function onSquare(sq) {
 
 async function newGame() {
   try {
-    game = await api('/api/chess/game', 'POST', { mode: document.getElementById('mode').value, movetime_ms: 700 });
+    game = await api('/api/chess/game', 'POST', { mode: document.getElementById('mode').value, movetime_ms: 1200 });
     sel = null;
+    syncSelfPlayTimer();
     render();
   } catch (e) { document.getElementById('status').textContent = 'Error: ' + e.message; }
 }
