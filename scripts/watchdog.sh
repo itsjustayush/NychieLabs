@@ -92,13 +92,15 @@ while true; do
             echo "[$(date)] Watchdog: Starting ngrok Chess tunnel on 8082..." >> "$WATCHDOG_LOG"
             export PROOT_NO_SECCOMP=1
             if [ -n "${NGROK_CHESS_DOMAIN:-}" ]; then
-                nohup proot -b /sdcard/resolv.conf:/etc/resolv.conf \
+                proot -b /sdcard/resolv.conf:/etc/resolv.conf \
                     -b /data/data/com.termux/files/usr/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt \
-                    "$NGROK_BIN" http --domain="$NGROK_CHESS_DOMAIN" 8082 >> "$LOG_DIR/ngrok-chess.log" 2>&1 &
+                    -b /data/data/com.termux/files/usr/etc/tls/cert.pem:/etc/ssl/cert.pem \
+                    "$NGROK_BIN" http --log=stdout --domain="$NGROK_CHESS_DOMAIN" 8082 < /dev/null >> "$LOG_DIR/ngrok-chess.log" 2>&1 &
             else
-                nohup proot -b /sdcard/resolv.conf:/etc/resolv.conf \
+                proot -b /sdcard/resolv.conf:/etc/resolv.conf \
                     -b /data/data/com.termux/files/usr/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt \
-                    "$NGROK_BIN" http 8082 >> "$LOG_DIR/ngrok-chess.log" 2>&1 &
+                    -b /data/data/com.termux/files/usr/etc/tls/cert.pem:/etc/ssl/cert.pem \
+                    "$NGROK_BIN" http --log=stdout 8082 < /dev/null >> "$LOG_DIR/ngrok-chess.log" 2>&1 &
             fi
         fi
     fi
