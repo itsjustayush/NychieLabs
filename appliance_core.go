@@ -1217,6 +1217,7 @@ func buildApplianceMux(cfg *NychieConfig) *http.ServeMux {
 
 	// Telemetry & Config
 	mux.HandleFunc("/api/status", getStatusHandler)
+	mux.HandleFunc("/api/pc/telemetry", pcTelemetryHandler)
 	mux.HandleFunc("/api/theme", themeHandler)
 	mux.HandleFunc("/api/speak", speakHandler)
 	mux.HandleFunc("/api/config", configHandler)
