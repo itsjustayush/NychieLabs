@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -928,6 +929,101 @@ func chessNychieMoveHandler(w http.ResponseWriter, r *http.Request) {
 		"candidates": res.Candidates,
 		"latency_ms": res.LatencyMs,
 	})
+}
+
+func chessOpenAICompletionsHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if chessGlobal == nil || chessGlobal.nychiechess == nil {
+		writeJSONError(w, http.StatusServiceUnavailable, "nychiechess engine uninitialized")
+		return
+	}
+	var req struct {
+		Model    string `json:"model"`
+		Messages []struct {
+			Role    string `json:"role"`
+			Content string `json:"content"`
+		} `json:"messages"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid chat completions payload")
+		return
+	}
+	fen := ""
+	for _, m := range req.Messages {
+		for _, line := range strings.Split(m.Content, "\n") {
+			trimmed := strings.TrimSpace(line)
+			if strings.HasPrefix(trimmed, "FEN:") {
+				fen = strings.TrimSpace(strings.TrimPrefix(trimmed, "FEN:"))
+			}
+		}
+	}
+	var board *chess.Board
+	var err error
+	if fen != "" {
+		board, err = chess.ParseFEN(fen)
+		if err != nil {
+			writeJSONError(w, http.StatusBadRequest, err.Error())
+			return
+		}
+	} else {
+		board = chess.NewStartBoard()
+	}
+	res, err := chessGlobal.nychiechess.ChooseMove(board, 0.2)
+	if err != nil {
+		writeJSONError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{
+		"id":     "nychie-" + fmt.Sprintf("%d", time.Now().UnixNano()),
+		"object": "chat.completion",
+		"model":  req.Model,
+		"choices": []map[string]interface{}{
+			{
+				"index":         0,
+				"finish_reason": "stop",
+				"message": map[string]string{
+					"role":    "assistant",
+					"content": res.BestMove,
+				},
+			},
+		},
+	})
+}
+
+func chessPGNIngestHandler(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSONError(w, http.StatusMethodNotAllowed, "method not allowed")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	var req struct {
+		Source string `json:"source"`
+		PGN    string `json:"pgn"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.PGN) == "" {
+		writeJSONError(w, http.StatusBadRequest, "pgn field required")
+		return
+	}
+	dir := pendingPGNDir()
+	src := strings.TrimSpace(req.Source)
+	if src == "" {
+		src = "web"
+	}
+	path := fmt.Sprintf("%s/ingest_%s_%s.pgn", dir, src, time.Now().Format("20060102_15"))
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o644)
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	_, _ = f.WriteString(strings.TrimSpace(req.PGN) + "\n\n")
+	_ = f.Close()
+	prunePendingPGNsIfNeeded(dir)
+	recordEvent("CHESS_DATA", "INFO", "pgn_ingested", extractClientIP(r), src, "", "")
+	_ = json.NewEncoder(w).Encode(map[string]interface{}{"ingested": true, "source": src})
 }
 
 func nyrookWebHandler(w http.ResponseWriter, r *http.Request) {

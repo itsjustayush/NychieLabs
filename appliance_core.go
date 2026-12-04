@@ -1244,6 +1244,9 @@ func buildApplianceMux(cfg *NychieConfig) *http.ServeMux {
 	mux.HandleFunc("/api/chess/selfplay/start", chessSelfPlayStartHandler)
 	mux.HandleFunc("/api/chess/selfplay/stop", chessSelfPlayStopHandler)
 	mux.HandleFunc("/api/chess/selfplay/sync-pgn", chessSelfPlaySyncPGNHandler)
+	mux.HandleFunc("/api/chess/pgn/ingest", chessPGNIngestHandler)
+	mux.HandleFunc("/v1/chat/completions", chessOpenAICompletionsHandler)
+	mux.HandleFunc("/chat/completions", chessOpenAICompletionsHandler)
 
 	// Explicitly Disabled Arbitrary Execution Endpoints
 	mux.HandleFunc("/api/exec", disabledEndpointHandler("arbitrary shell execution disabled by Nychie security policy"))
