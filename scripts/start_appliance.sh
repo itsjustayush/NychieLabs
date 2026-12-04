@@ -26,6 +26,14 @@ EOF
     chmod 600 "$ENV_FILE"
 fi
 
+if ! grep -q '^NYCHIE_CHESS_BIND=' "$ENV_FILE"; then
+    echo "NYCHIE_CHESS_BIND=127.0.0.1:8082" >> "$ENV_FILE"
+fi
+if ! grep -q '^NYCHIE_CHESS_API_TOKEN=' "$ENV_FILE"; then
+    CHESS_TOK=$(/data/data/com.termux/files/usr/bin/python3 -c "import secrets; print(secrets.token_hex(32))")
+    echo "NYCHIE_CHESS_API_TOKEN=$CHESS_TOK" >> "$ENV_FILE"
+fi
+
 if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE" 2>/dev/null)" 2>/dev/null; then
     echo "NychieLabs watchdog already running (PID $(cat "$PIDFILE"))."
     exit 0

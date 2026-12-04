@@ -32,11 +32,13 @@ const (
 // NychieConfig holds runtime configuration loaded from environment variables.
 type NychieConfig struct {
 	BindAddr       string
+	ChessBindAddr  string
 	DataDir        string
 	DbPath         string
 	LogPath        string
 	BackupDir      string
 	ApiToken       string
+	ChessApiToken  string
 	EnableAI       bool
 	EnableTelegram bool
 	EnableReviewer bool
@@ -57,11 +59,13 @@ func loadNychieConfig() *NychieConfig {
 	}
 	return &NychieConfig{
 		BindAddr:       envOrDefault("NYCHIE_BIND", "127.0.0.1:8080"),
+		ChessBindAddr:  envOrDefault("NYCHIE_CHESS_BIND", "127.0.0.1:8082"),
 		DataDir:        dataDir,
 		DbPath:         dbPath,
 		LogPath:        logPath,
 		BackupDir:      backupDir,
 		ApiToken:       strings.TrimSpace(os.Getenv("NYCHIE_API_TOKEN")),
+		ChessApiToken:  strings.TrimSpace(os.Getenv("NYCHIE_CHESS_API_TOKEN")),
 		EnableAI:       envBool("NYCHIE_ENABLE_AI", false),
 		EnableTelegram: envBool("NYCHIE_ENABLE_TELEGRAM", false),
 		EnableReviewer: envBool("NYCHIE_ENABLE_REVIEWER", false),
@@ -1342,6 +1346,30 @@ func runApplianceServer() {
 		ReadTimeout:  15 * time.Second,
 		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  60 * time.Second,
+	}
+
+	var chessServer *http.Server
+	if cfgGlobal.ChessBindAddr != "" {
+		chessCfg := &NychieConfig{
+			BindAddr:       cfgGlobal.ChessBindAddr,
+			ApiToken:       cfgGlobal.ChessApiToken,
+			RateLimitPerMn: cfgGlobal.RateLimitPerMn,
+		}
+		chessHandler := securityMiddleware(chessCfg, newIPRateLimiter(cfgGlobal.RateLimitPerMn), buildChessOnlyMux())
+		chessServer = &http.Server{
+			Addr:         cfgGlobal.ChessBindAddr,
+			Handler:      chessHandler,
+			ReadTimeout:  15 * time.Second,
+			WriteTimeout: 60 * time.Second,
+			IdleTimeout:  60 * time.Second,
+		}
+		go func() {
+			log.Printf("[NychieChess-API %s] Listening on http://%s (isolated chess listener)", ApplianceVersion, cfgGlobal.ChessBindAddr)
+			recordEvent("CHESS_API", "INFO", "chess_listener_start", "startup", "", cfgGlobal.ChessBindAddr, "")
+			if err := chessServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+				recordEvent("CHESS_API", "ERROR", "chess_listener_err", "runtime", "", "failed", err.Error())
+			}
+		}()
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

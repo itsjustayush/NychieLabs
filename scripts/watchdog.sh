@@ -85,7 +85,25 @@ while true; do
         fi
     fi
 
-    # 4. Rotate logs > 2MB
+    # 4. Watch ngrok Chess tunnel (port 8082) when NGROK_AUTHTOKEN or ngrok.yml is configured
+    NGROK_BIN="$NYCHIE_HOME/bin/ngrok"
+    if [ -x "$NGROK_BIN" ] && { [ -n "${NGROK_AUTHTOKEN:-}" ] || [ -f "$HOME/.config/ngrok/ngrok.yml" ]; }; then
+        if ! pgrep -f "ngrok http" > /dev/null 2>&1; then
+            echo "[$(date)] Watchdog: Starting ngrok Chess tunnel on 8082..." >> "$WATCHDOG_LOG"
+            export PROOT_NO_SECCOMP=1
+            if [ -n "${NGROK_CHESS_DOMAIN:-}" ]; then
+                nohup proot -b /sdcard/resolv.conf:/etc/resolv.conf \
+                    -b /data/data/com.termux/files/usr/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt \
+                    "$NGROK_BIN" http --domain="$NGROK_CHESS_DOMAIN" 8082 >> "$LOG_DIR/ngrok-chess.log" 2>&1 &
+            else
+                nohup proot -b /sdcard/resolv.conf:/etc/resolv.conf \
+                    -b /data/data/com.termux/files/usr/etc/tls/cert.pem:/etc/ssl/certs/ca-certificates.crt \
+                    "$NGROK_BIN" http 8082 >> "$LOG_DIR/ngrok-chess.log" 2>&1 &
+            fi
+        fi
+    fi
+
+    # 5. Rotate logs > 2MB
     for LOG in "$WATCHDOG_LOG" "$SERVER_LOG"; do
         if [ -f "$LOG" ]; then
             SIZE=$(wc -c < "$LOG" 2>/dev/null || echo 0)
